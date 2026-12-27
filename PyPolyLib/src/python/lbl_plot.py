@@ -237,18 +237,13 @@ def _render_LBLs(plotter, zoom):
     """
     Render all single LBLs in the plotter.LBL_views list.
     """
+    bbox_strict = bbox_large = clip_bounds = None
     # if some LBLs are unbounded, compute a bounding box globally for the
     # window and add it to all unbounded LBLs.
-    bbox = None
-    bbox_large = None
     if not plotter.all_bounded:
-        # get the matrix of constraints of the bounding box
-        bbox = _bounding_box_lbl(plotter.LBL_views, zoom)
-        constant_dim = bbox.nbcolumns - 1
-        bbox_large = bbox.copy()
-        for i in range(0, bbox_large.nbrows, 2):
-            bbox_large[i, constant_dim] += 100
-            bbox_large[i+1, constant_dim] += 100
+        # get the bounding boxes and plotter clip box
+        bbox_strict, bbox_large, clip_bounds = \
+            _bounding_box_lbl(plotter.LBL_views, zoom)
 
     # loop over LBL views to plot them
     for view in plotter.LBL_views:
@@ -257,18 +252,22 @@ def _render_LBLs(plotter, zoom):
         lat = view.lat
         poly_coordinate = view.poly_coordinate
         poly_hull = view.poly_convex_hull
-        poly_large_hull = None
 
-        # compute bounded polyhedra for unbounded plots
-        if not view.is_bounded:
-            # compute poly_hull: bound it to the bbox
+        if view.is_bounded:
+            # plot hull bounds
+            _pyvista_plot_poly(view, poly_hull, plotter, None)
+        else:
+            # compute bounded polyhedra for unbounded plots
+            assert bbox_strict is not None and bbox_large is not None
+            # large hull:
             poly_large_hull = poly_hull.add_constraints(bbox_large)
-            poly_hull = poly_hull.add_constraints(bbox)
+            poly_hull = poly_hull.add_constraints(bbox_strict)
+            # poly_coordinate gets bounded to the strict bbox:
             bounded_coord = poly_hull.preimage(lat)
             poly_coordinate = poly_coordinate.intersect(bounded_coord)
+            _pyvista_plot_poly(view, poly_large_hull, plotter, clip_bounds)
+            _pyvista_plot_poly(view, poly_hull, plotter, None)
 
-        # plot hull bounds
-        _pyvista_plot_poly(view, poly_hull, poly_large_hull, plotter)
 
         # plot integer points
         if view.show_points:
@@ -455,18 +454,21 @@ def _show_grid(plotter, color="red", full_bbox=False):
                 _line((xmin, ymax, z), (xmax, ymax, z))
 
 
-def _bounding_box_lbl(lbl_views, zoom):
+def _bounding_box_lbl(lbl_views, zoom, pad_ratio=0.25):
     """Compute a bounding box of a list of lbl_views.
 
     Get *all* vertices, rays, and lines of all polyhedra, then compute a box of
     vertices + zoom * rays +- zoom * lines.
 
-    Return a PolyLib matrix of constraints of the bounding box.
+    Return:
+    - two PolyLib matrices of constraints: strict to bound the polyhedra for
+        showing points, large for unbounded clipped rational hull
+    - the plotter clip box
     """
     if not lbl_views:
         # empty lbl?
-        return pl.matrix_alloc(0, 2) # type: ignore
-    # all poly's (convex hulls) have the same dimension
+        return None, None, None
+    # all poly's (convex hulls) have the same dimension (should be 3)
     dim = lbl_views[0].poly_convex_hull.dimension
 
     # all vertices/rays/lines of all hulls
@@ -476,88 +478,85 @@ def _bounding_box_lbl(lbl_views, zoom):
     # vertices is a non-empty list of tuples of floats
     # rays+lines is a non-empty list of tuples of integers
 
+    # directions = np.vstack((
+    #     np.zeros((1, dim), dtype=float),
+    #     rays,
+    #     lines,
+    #     -lines,
+    # ))
+    # mini = vertices.min(axis=0) + zoom * directions.min(axis=0)
+    # maxi = vertices.max(axis=0) + zoom * directions.max(axis=0)
     directions = np.vstack((
         np.zeros((1, dim), dtype=float),
         rays,
         lines,
         -lines,
     ))
-    mini = vertices.min(axis=0) + zoom * directions.min(axis=0)
-    maxi = vertices.max(axis=0) + zoom * directions.max(axis=0)
+    pad = zoom * float(np.max(np.abs(directions)))
+    mini = vertices.min(axis=0) - pad
+    maxi = vertices.max(axis=0) + pad
 
-    # # keep min/max values in the view for later use
-    # for view in lbl_views:
-    #     view._bbox = np.array([mini, maxi], dtype=float)
+    # # 2. Compute a global (pad_ratio) larger clip box (default 25%)
+    span = max((maxi - mini).max(), 1.0)
+    pad = span * pad_ratio
+    clip_bounds = (
+        mini[0] - pad, maxi[0] + pad,
+        mini[1] - pad, maxi[1] + pad,
+        mini[2] - pad, maxi[2] + pad,
+    )
 
     # compute the constraints to be added to the hull polyhedra:
-    bbox_constraints = pl.matrix_alloc(dim * 2, dim + 2) # type: ignore
+    bbox_strict = pl.matrix_alloc(dim * 2, dim + 2) # type: ignore
     for i in range(dim):
         lower_row = 2 * i
         upper_row = lower_row + 1
-        bbox_constraints[lower_row, 0] = 1
-        bbox_constraints[lower_row, i + 1] = 1  # x >= mini[i]
-        bbox_constraints[lower_row, dim + 1] = math.floor(-mini[i])
-        bbox_constraints[upper_row, 0] = 1
-        bbox_constraints[upper_row, i + 1] = -1  # x <= maxi[i]
-        bbox_constraints[upper_row, dim + 1] = math.ceil(maxi[i])
+        bbox_strict[lower_row, 0] = 1
+        bbox_strict[lower_row, i + 1] = 1  # x >= mini[i]
+        bbox_strict[lower_row, dim + 1] = math.ceil(-mini[i])
+        bbox_strict[upper_row, 0] = 1
+        bbox_strict[upper_row, i + 1] = -1  # x <= maxi[i]
+        bbox_strict[upper_row, dim + 1] = math.ceil(maxi[i])
 
-    return bbox_constraints
+    # this is a larger box for the clipped polyhedra (they also need to be
+    # bounded in order to be plotted):
+    bbox_large = bbox_strict.copy()
+    for i in range(0, bbox_large.nbrows, 2):
+        bbox_large[i, bbox_large.nbcolumns - 1] = math.ceil(-clip_bounds[i]) + 1
+        bbox_large[i+1, bbox_large.nbcolumns - 1] = math.ceil(clip_bounds[i+1]) + 1
+
+    return bbox_strict, bbox_large, clip_bounds
 
 
-def _pyvista_plot_poly(view, poly, poly_large_hull, plotter, pad_ratio=0.25):
+def _pyvista_plot_poly(view, poly, plotter, clip_bounds):
     """Plot a PolyLib 3D Polyhedron in PyVista's plotter.
 
-    poly is the bounded polyhedron (with bounding box constraints added)
     view is the _LBL_view object containing the original unbounded polyhedron
         and its vertices/rays/lines
+    poly is the bounded polyhedron (with strict bounding box constraints added)
+    poly_large_hull is the one with large bounding box constraints added
+    plotter is my plotter (including: clip box)
     """
-    bounded_mesh = None
-    vrl = view.vrl
-    vertices, _, _ = _get_vertices(poly)    # this one is bounded
-
-    # 1. Build the finite bounded core
-    core_faces = build_poly_faces(vertices, poly, view.poly_convex_hull)
-    if core_faces:
-        bounded_mesh = pv.PolyData(vertices, core_faces)
-        plotter.add_mesh(bounded_mesh,
-                            show_edges=True,
-                            opacity=.35, color=view.color)
-    elif len(vertices) == 2:
+    vertices, _, _ = _get_vertices(poly)    # always bounded
+    # 1. Plot the finite bounded core
+    if len(vertices) == 2:
+        # 2D poly
         line = pv.Line(vertices[0], vertices[1])
+        if clip_bounds is not None:
+            line = line.clip_box(clip_bounds, invert=False)
         plotter.add_mesh(line,
-                         line_width=7,
-                         show_edges=True,
-                         opacity=.35, color=view.color)
-
-    # if bounded, stop here.
-    if vrl[1].size == 0 and vrl[2].size == 0:
-        return
-
-    # unbounded:
-    # 2. Compute a (pad_ratio) larger clip box (default 25%)
-    mins, maxs = vertices.min(axis=0), vertices.max(axis=0)
-    span = max((maxs - mins).max(), 1.0)
-    pad = span * pad_ratio
-    clip_bounds = (
-        mins[0] - pad, maxs[0] + pad,
-        mins[1] - pad, maxs[1] + pad,
-        mins[2] - pad, maxs[2] + pad,
-    )
-
-    # 3. Build the extended polyhedron
-    ext_vert, _, _ = _get_vertices(poly_large_hull)
-    ext_faces = build_poly_faces(ext_vert, poly_large_hull, view.poly_convex_hull)
-    if ext_faces:
-        ext_mesh = pv.PolyData(ext_vert, ext_faces).clip_box(clip_bounds, invert=False)
-        plotter.add_mesh(ext_mesh,
-                            show_edges=True,
-                            opacity=.2, color=view.color)
-    elif len(ext_vert) == 2:
-        ext_line = pv.Line(ext_vert[0], ext_vert[1]).clip_box(clip_bounds, invert=False)
-        plotter.add_mesh(ext_line,
                         line_width=7,
                         show_edges=True,
-                        opacity=.35, color=view.color)
+                        opacity=.3, color=view.color)
+    elif len(vertices) > 2:
+        core_faces = build_poly_faces(vertices, poly, view.poly_convex_hull)
+        if core_faces:
+            # 3D poly
+            mesh = pv.PolyData(vertices, core_faces)
+            if clip_bounds is not None:
+                mesh = mesh.clip_box(clip_bounds, invert=False)
+            plotter.add_mesh(mesh,
+                             show_edges=True,
+                             opacity=.3, color=view.color)
 
 
 def build_poly_faces(vertices, bounded_poly, unbounded_poly):

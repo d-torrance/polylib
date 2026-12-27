@@ -5,24 +5,26 @@
 # or:
 # - install it system-wide: pip install --break-system-packages build
 
-.PHONY: all local reinstall install check clean venv
+.PHONY: all venv reinstall install check clean distclean
 
+BUILD_DIR=build/polylib-local
 VENV=./venv-test
+
 CMAKE=cmake
 PYTHON=python3
 
 # build the python module using the local polylib build in ../build
-all: build/polylib-local
-	$(CMAKE) --build build/polylib-local
+all: $(BUILD_DIR)
+	$(CMAKE) --build $(BUILD_DIR)
 	$(PYTHON) -m build --wheel  -Ccmake.define.POLYLIB_USE_UNINSTALLED=ON
 
 venv:
 	$(PYTHON) -m venv $(VENV)
 	$(VENV)/bin/pip install build
 
-build/polylib-local:
+$(BUILD_DIR):
 	# initial cmake to create the build tree
-	$(CMAKE) -S . -B build/polylib-local -DPOLYLIB_DIR=../build  \
+	$(CMAKE) -S . -B $(BUILD_DIR) -DPOLYLIB_DIR=../build  \
 			-DPOLYLIB_USE_UNINSTALLED=ON -DCMAKE_BUILD_TYPE=Debug
 
 reinstall: all
@@ -34,10 +36,13 @@ reinstall: all
 # for now, always erase the previous install of pypolylib to update it
 install: reinstall
 
-
 check:
 	$(VENV)/bin/python tests/run_all_tests.py
 
+clean:
+	/bin/rm -r dist $(BUILD_DIR)
+
+distclean: clean
 
 # # this was a quick and dirty makefile, just to test
 # # (don't forget to set LD_LIBRARY_PATH to find the lib at runtime)

@@ -15,7 +15,10 @@ dependencies = [
     # background plotting and opacity control will not be available if those
     # are not installed (or if the shared library is not found):
     "pyvistaqt",
-    "PyQt6",
+    "PyQt6; python_version >= '3.10'",
+    "PyQt6<6.10; python_version < '3.10'",
+    # bypass a known bug of PyQt6 with 3.9 on macOS
+    "PyQt6-Qt6<6.10; python_version < '3.10'",
 ]
 
 [tool.scikit-build]

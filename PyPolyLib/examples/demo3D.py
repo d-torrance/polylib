@@ -4,11 +4,11 @@ from pypolylib import LBL
 # a = LBL("{(i, j, k) | 1 <= i <= 5, 1 <= j}")
 # a.plot()
 
-# a is a rectangular parallelepiped touching the origin on its j face
+# a is a rectangular parallelepiped, infinite along j
 # (only even j's)
-a = LBL("{(i, 2j, k) | -2 <= i <= 5, j >= 0, 0 <= k <= 2}")
+a = LBL("{(i, 2j, k) | -2 <= i <= 5, 0 <= k <= 2}")
 
-# b is a dense cone from the origin
+# b is a dense infinite cone from the origin
 b = LBL("{(i, j, k) |  0 <= i , 0 <= j <= i, 0 <= k <= i}") #, k<5}")
 
 # diff + the other diff + inter in different colors:
