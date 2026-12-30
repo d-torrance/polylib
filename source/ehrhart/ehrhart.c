@@ -1813,8 +1813,7 @@ Enumeration *Enumerate_NoParameters(Polyhedron *P, Polyhedron *C, Matrix *CT,
       fprintf(stderr, "Enumerate: arithmetic overflow error.\n");
       fprintf(stderr, "You should rebuild PolyLib using GNU-MP"
                       " or increasing the size of integers.\n");
-      overflow_warning_flag = 0;
-      assert(overflow_warning_flag);
+      RETHROW();
     }
     TRY {
 
@@ -2127,8 +2126,7 @@ Enumeration *Polyhedron_Enumerate(Polyhedron *Pi, Polyhedron *C,
         fprintf(stderr, "Enumerate: arithmetic overflow error.\n");
         fprintf(stderr, "You should rebuild PolyLib using GNU-MP "
                         "or increasing the size of integers.\n");
-        overflow_warning_flag = 0;
-        assert(overflow_warning_flag);
+        RETHROW();
       }
       TRY {
         res->EP.x.p = P_Enum(L, LQ, context->p, 1, nb_param + hom, dim + hom,
@@ -2520,8 +2518,7 @@ Enumeration *Ehrhart_Quick_Apx_Full_Dim(Polyhedron *Pi, Polyhedron *C,
         fprintf(stderr, "Enumerate: arithmetic overflow error.\n");
         fprintf(stderr, "You should rebuild PolyLib using GNU-MP "
                         "or increasing the size of integers.\n");
-        overflow_warning_flag = 0;
-        assert(overflow_warning_flag);
+        RETHROW();
       }
       TRY {
         res->EP.x.p = P_Enum(L, LQ, context->p, 1, nb_param, dim, lcm->p, param_name);
