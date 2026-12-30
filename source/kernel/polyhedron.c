@@ -314,6 +314,9 @@ static void RaySort(Matrix *Ray, SatMatrix *Sat, int NbBid, int NbRay,
    */
 
   *sup_bound = *equal_bound = NbBid;
+  /* The row pointers of an empty matrix are null. */
+  if (NbRay == 0)
+    return;
   uni_sup = uni_eq = Ray->p + NbBid;
   inc_sup = inc_eq = Sat->p + NbBid;
   inf_bound = NbRay;
@@ -2269,7 +2272,8 @@ static SatMatrix *BuildSat(Matrix *Mat, Matrix *Ray, unsigned NbConstraints,
     nbcolumns = (Mat->NbRows - 1) / (sizeof(int) * 8) + 1;
     Sat = SMAlloc(NbMaxRays, nbcolumns);
     Sat->NbRows = NbRay;
-    SMVector_Init(Sat->p_init, nbcolumns * NbRay);
+    if (NbRay && nbcolumns)
+      SMVector_Init(Sat->p_init, nbcolumns * NbRay);
     jx = 0;
     bx = MSB;
     for (k = 0; k < NbConstraints; k++) {
@@ -3248,6 +3252,10 @@ static void SimplifyEqualities(Polyhedron *Pol1, Polyhedron *Pol2,
   Dimension = Pol1->Dimension + 2; /* Homogeneous Dimension + Status */
   NbEle2 = NbEqn2 * Dimension;
 
+  /* There is nothing to filter. The matrix can be empty in this case and has
+     no elements to point to. */
+  if (NbEqn1 == 0)
+    return;
   Mat = Matrix_Alloc(NbEqn, Dimension);
   if (!Mat) {
     errormsg1("SimplifyEqualities", "outofmem", "out of memory space");
