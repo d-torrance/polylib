@@ -139,7 +139,8 @@ unsigned long long int eliminable_vars(Matrix *Eqs, unsigned start,
 
   /* do not accept 0 = 0 equalities */
   for (i = 0; i < Eqs->NbRows; i++) {
-    assert(!Vector_IsZero(Eqs->p[i], Eqs->NbColumns));
+    if (Vector_IsZero(Eqs->p[i], Eqs->NbColumns))
+      return 0;
   }
 
   Square_Mat = Matrix_Alloc(Eqs->NbRows, Eqs->NbRows);
@@ -192,14 +193,17 @@ unsigned int *find_a_permutation(Matrix *Eqs, unsigned int nb_parms) {
   unsigned int i, k;
   int nb_vars = Eqs->NbColumns - nb_parms - 2;
   unsigned long long int combination;
-  unsigned int *permutation =
-      (unsigned int *)malloc(sizeof(unsigned int) * Eqs->NbColumns - 1);
+  unsigned int *permutation;
 
   /* 1- find a set of variables to eliminate */
   if ((combination = eliminable_vars(Eqs, 1, nb_vars)) == 0) {
     /* if it is impossible to eliminate enough variables, return error code */
     return NULL;
   }
+
+  permutation = malloc(sizeof(*permutation) * (Eqs->NbColumns - 1));
+  if (!permutation)
+    return NULL;
 
   /* 2- make the permutation matrix
    *   a- deal with the variables */

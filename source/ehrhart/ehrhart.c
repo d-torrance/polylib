@@ -2597,6 +2597,8 @@ Enumeration *Ehrhart_Quick_Apx(Matrix *M, Matrix *C, Matrix **Validity_Lattice,
   Enumeration *en;
 
   M_full = full_dimensionize(M, C->NbColumns - 2, Validity_Lattice);
+  if (!M_full)
+    return NULL;
   /* 1- apply the same tranformation to the context that what has been applied
      to the parameters space of the polyhedron. */
   mpolyhedron_compress_last_vars(C, *Validity_Lattice);

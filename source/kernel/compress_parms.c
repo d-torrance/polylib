@@ -415,6 +415,7 @@ void Constraints_fullDimensionize(Matrix **M, Matrix **C, Matrix **VL,
   }
   /*   b- choose variables to be eliminated */
   permutation = find_a_permutation((*Eqs), nbParms);
+  assert(permutation);
 
   if (dbgCompParm) {
     printf("Permuting the vars/parms this way: [ ");
@@ -899,6 +900,12 @@ Matrix *full_dimensionize(Matrix const *M, int nbParms,
      and compress the other vars/parms
      -> [ variables to eliminate / parameters / variables to keep ] */
   permutation = find_a_permutation(Eqs, nbParms);
+  if (!permutation) {
+    Matrix_Free(Eqs);
+    Matrix_Free(Ineqs);
+    (*validityLattice) = Identity_Matrix(nbParms + 1);
+    return NULL;
+  }
   if (dbgCompParm) {
     printf("Permuting the vars/parms this way: [ ");
     for (i = 0; i < Eqs->NbColumns; i++) {
