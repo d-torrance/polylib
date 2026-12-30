@@ -920,6 +920,8 @@ Matrix *full_dimensionize(Matrix const *M, int nbParms,
     fprintf(stderr, "full_dimensionize > parameters compression failed.\n");
     Matrix_Free(Eqs);
     Matrix_Free(Ineqs);
+    Matrix_Free(permutedEqs);
+    free(permutation);
     (*validityLattice) = Identity_Matrix(nbParms + 1);
     return NULL;
   }
@@ -929,6 +931,7 @@ Matrix *full_dimensionize(Matrix const *M, int nbParms,
   }
   mpolyhedron_compress_last_vars(permutedEqs, WVL);
   permutedIneqs = mpolyhedron_permute(Ineqs, permutation);
+  free(permutation);
   if (dbgCompParm) {
     show_matrix(permutedEqs);
   }
@@ -942,10 +945,13 @@ Matrix *full_dimensionize(Matrix const *M, int nbParms,
   /* 3- eliminate the first variables */
   if (!mpolyhedron_eliminate_first_variables(permutedEqs, permutedIneqs)) {
     fprintf(stderr, "full_dimensionize > variable elimination failed.\n");
+    Matrix_Free(permutedEqs);
     Matrix_Free(permutedIneqs);
+    Matrix_Free(WVL);
     (*validityLattice) = Identity_Matrix(nbParms + 1);
     return NULL;
   }
+  Matrix_Free(permutedEqs);
   if (dbgCompParm) {
     printf("After elimination of the variables: ");
     show_matrix(permutedIneqs);
