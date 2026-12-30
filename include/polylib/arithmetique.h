@@ -522,11 +522,18 @@ typedef void (*value_print_gmp_free_t)(void *, size_t);
 #define value_cmp(v1, v2) (value_eq(v1, v2) ? 0 : value_lt(v1, v2) ? -1 : 1)
 
 /* Binary operators on 'Value' */
+#if defined(LINEAR_VALUE_IS_LONGLONG) || defined(LINEAR_VALUE_IS_LONG)
+/* 64-bit sums and differences are checked for overflow, like products */
+#define VALUE_SUMS_ARE_CHECKED
+#define value_plus(v1, v2) value_checked_sum((v1), (v2))
+#define value_minus(v1, v2) value_checked_difference((v1), (v2))
+#else
 #define value_plus(v1, v2) ((v1) + (v2))
+#define value_minus(v1, v2) ((v1) - (v2))
+#endif
 #define value_div(v1, v2) ((v1) / (v2))
 #define value_mod(v1, v2) ((v1) % (v2))
 #define value_direct_multiply(v1, v2) ((v1) * (v2)) /* direct! */
-#define value_minus(v1, v2) ((v1) - (v2))
 #define value_pdiv(v1, v2) (DIVIDE((v1), (v2)))
 #define value_pmod(v1, v2) (MODULO((v1), (v2)))
 #define value_min(v1, v2) (value_le((v1), (v2)) ? (v1) : (v2))
@@ -537,16 +544,23 @@ typedef void (*value_print_gmp_free_t)(void *, size_t);
 #define value_rshift(v1, v2) ((v1) >> (v2))
 
 /* Binary operations on 'Value' */
-#define value_addto(ref, val1, val2) ((ref) = (val1) + (val2))
-#define value_add_int(ref, val, vint) ((ref) = (val) + (Value)(vint))
+#define value_addto(ref, val1, val2) ((ref) = value_plus((val1), (val2)))
+#define value_add_int(ref, val, vint)                                          \
+  ((ref) = value_plus((val), (Value)(vint)))
+#if defined(VALUE_SUMS_ARE_CHECKED)
+#define value_addmul(ref, val1, val2)                                          \
+  ((ref) = value_plus((ref), value_mult((val1), (val2))))
+#else
 #define value_addmul(ref, val1, val2) ((ref) += (val1) * (val2))
-#define value_increment(ref, val) ((ref) = (val) + VALUE_ONE)
+#endif
+#define value_increment(ref, val) ((ref) = value_plus((val), VALUE_ONE))
 #define value_direct_product(ref, val1, val2)                                  \
   ((ref) = (val1) * (val2)) /* direct! */
 #define value_multiply(ref, val1, val2) ((ref) = value_mult((val1), (val2)))
-#define value_subtract(ref, val1, val2) ((ref) = (val1) - (val2))
-#define value_sub_int(ref, val, vint) ((ref) = (val) - (Value)(vint))
-#define value_decrement(ref, val) ((ref) = (val) - VALUE_ONE)
+#define value_subtract(ref, val1, val2) ((ref) = value_minus((val1), (val2)))
+#define value_sub_int(ref, val, vint)                                          \
+  ((ref) = value_minus((val), (Value)(vint)))
+#define value_decrement(ref, val) ((ref) = value_minus((val), VALUE_ONE))
 #define value_division(ref, val1, val2) ((ref) = (val1) / (val2))
 #define value_divexact(ref, val1, val2) ((ref) = (val1) / (val2))
 #define value_modulus(ref, val1, val2) ((ref) = (val1) % (val2))
@@ -784,5 +798,18 @@ extern void pop_exception_from_stack(int /*what*/, const char * /*function*/,
 extern void throw_exception(int /*what*/, const char * /*function*/,
                             const char * /*file*/, int /*line*/);
 extern void free_exception_stack(void);
+
+#if defined(VALUE_SUMS_ARE_CHECKED)
+static inline Value value_checked_sum(Value v, Value w) {
+  if (w > 0 ? v > VALUE_MAX - w : v < VALUE_MIN - w)
+    THROW(overflow_error);
+  return v + w;
+}
+static inline Value value_checked_difference(Value v, Value w) {
+  if (w > 0 ? v < VALUE_MIN + w : v > VALUE_MAX + w)
+    THROW(overflow_error);
+  return v - w;
+}
+#endif
 
 #endif /* arithmetique_header_included */
