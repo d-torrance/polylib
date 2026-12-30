@@ -2602,7 +2602,6 @@ Enumeration *Ehrhart_Quick_Apx(Matrix *M, Matrix *C, Matrix **Validity_Lattice,
   /* 1- apply the same tranformation to the context that what has been applied
      to the parameters space of the polyhedron. */
   mpolyhedron_compress_last_vars(C, *Validity_Lattice);
-  show_matrix(M_full);
   P = Constraints2Polyhedron(M_full, maxRays);
   PC = Constraints2Polyhedron(C, maxRays);
   Matrix_Free(M_full);
